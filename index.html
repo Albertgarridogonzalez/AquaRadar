@@ -30,7 +30,7 @@ button{border:0;border-radius:10px;padding:8px 12px;font-weight:600;cursor:point
 <script>
 const map=L.map('map',{zoomControl:false}).setView([40.4168,-3.7038],15);
 L.control.zoom({position:'bottomleft'}).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap · © CARTO',maxZoom:19}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(map);
 let layer=L.layerGroup().addTo(map),me;
 const COL={v:'#16a34a',a:'#eab308',r:'#dc2626'};
 // Perfiles de interés para agua/café en oficina
