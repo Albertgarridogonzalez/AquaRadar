@@ -232,12 +232,12 @@ function pintarFicha(tab) {
     <div class="kv"><span>Locales / viviendas</span><span>${c.locales ?? "—"} / ${c.viviendas ?? 0}</span></div>
     <div class="kv"><span>Año de construcción</span><span>${esc(c.año || "—")}</span></div>
     <div class="kv"><span>Referencia catastral</span><span><a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.referencia)}</a></span></div>` : `<p class="muted">El Catastro no devuelve datos para este punto.</p>`}
-    <div class="sec">Estimación y propuesta</div>
+    <div class="sec">Estimación y propuesta <span class="badge">precios de prueba</span></div>
     <div class="kv"><span>Local estimado</span><span>${f.estimacion.m2 ? f.estimacion.m2.toLocaleString("es-ES") + " m²" : "—"}</span></div>
     <div class="kv"><span>Empleados estimados</span><b>${f.estimacion.empleados} <small class="muted">(${esc(f.estimacion.fuente)})</small></b></div>
     <div class="kv"><span>Proveedor actual</span><span>${f.competencia ? "⚠️ " + esc(f.competencia) : "No se le conoce"} <span class="badge">prueba</span></span></div>
     ${f.propuesta.lineas.map((l) => `<div class="kv"><span>${l.cantidad} × ${esc(l.producto)}</span><span>${eur(l.importe)}</span></div>`).join("")}
-    <div class="kv"><span><b>Ingreso potencial</b></span><b style="color:${COL.verde}">${eur(f.propuesta.totalMes)}/mes · ${eur(f.propuesta.totalMes * 12)}/año</b></div>
+    <div class="kv"><span><b>Ingreso potencial</b><br><small class="muted">con tarifas orientativas</small></span><b style="color:${COL.verde}">${eur(f.propuesta.totalMes)}/mes · ${eur(f.propuesta.totalMes * 12)}/año</b></div>
     ${f.parecidos?.length ? `<div class="sec">Clientes parecidos <span class="badge">prueba</span></div>${f.parecidos.map((c) => `<div class="kv"><span>${esc(c.nombre)}</span><span>${c.empleados} empl. · ${c.botellonesMes} bot./mes · desde ${c.desde}</span></div>`).join("")}` : ""}
     <p class="note">Nombre, contacto y valoración: Google Places. Edificio: Catastro (sede electrónica, datos públicos). Empleados y propuesta: estimación por superficie y sector. Proveedor actual y clientes: base de datos de prueba.</p>`;
   }
