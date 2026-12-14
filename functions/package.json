@@ -1,0 +1,12 @@
+{
+  "name": "aquaradar-functions",
+  "private": true,
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0",
+    "google-auth-library": "^9.15.0"
+  }
+}

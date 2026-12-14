@@ -1,104 +1,116 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a3d6b">
 <title>AquaRadar · Prospección comercial</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css">
+<link rel="stylesheet" href="app.css?v=7">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="drop">💧</span><b>AquaRadar</b><small>prospección comercial</small></div>
+  <nav class="tabs" id="tabs">
+    <button data-v="radar" class="on">🗺️<span>Radar</span></button>
+    <button data-v="noticias">📰<span>Noticias</span></button>
+    <button data-v="zonas">📐<span>Mis zonas</span></button>
+    <button data-v="crm">📋<span>Oportunidades</span></button>
+    <button data-v="ruta">🧭<span>Ruta del día</span></button>
+    <button data-v="panel">📊<span>Panel</span></button>
+  </nav>
+  <label class="who">👤 <select id="comercial"></select></label>
+</header>
+
+<main>
+  <!-- RADAR -->
+  <section id="v-radar" class="view on">
+    <div id="map"></div>
+    <div class="searchbox"><input id="q" type="search" placeholder="🔍 Dirección, local o zona…" autocomplete="off"><div id="sug" class="sug hidden"></div></div>
+    <div class="toolbar">
+      <button class="pri" id="btnAqui">📍 Alrededor de mí</button>
+      <button id="btnCentro">🔎 Buscar en esta vista</button>
+      <select id="radio" title="Radio de búsqueda"><option value="200">200 m</option><option value="300" selected>300 m</option><option value="500">500 m</option><option value="800">800 m</option></select>
+      <select id="zonaSel" title="Buscar en una de mis zonas"><option value="">Buscar en mi zona…</option></select>
+    </div>
+    <div class="filters" id="filters"></div>
+    <div class="stats" id="stats">Pulsa «Alrededor de mí» para empezar</div>
+    <button class="listToggle" id="listToggle">☰ Lista</button>
+    <aside class="list" id="list"></aside>
+    <aside class="panel" id="ficha"></aside>
+  </section>
+
+  <!-- NOTICIAS -->
+  <section id="v-noticias" class="view scroll">
+    <div class="crmhead"><h2>Noticias de tu zona</h2><span class="muted" id="nzLugar"></span></div>
+    <p class="muted">Noticias reales de medios locales (Google News) sobre tu barrio y tu ciudad. La IA las ordena según lo útiles que son para vender y te dice qué hacer con cada una.</p>
+    <div class="row2"><button class="pri" id="nzAct">🔄 Actualizar con mi ubicación</button>
+      <label class="chip"><input type="checkbox" id="nzDemo" checked> Mostrar noticias demo</label>
+      <select id="nzTipo" class="chip"><option value="">Todos los tipos</option><option>apertura</option><option>ampliacion</option><option>traslado</option><option>empleo</option><option>obras</option><option>evento</option><option>empresa</option><option>otro</option></select></div>
+    <div id="nzList" class="nzlist"><p class="muted">Pulsa «Actualizar» para buscar.</p></div>
+  </section>
+
+  <!-- ZONAS -->
+  <section id="v-zonas" class="view">
+    <div id="mapZ"></div>
+    <div class="side">
+      <h2>Mis zonas</h2>
+      <p class="muted">Marca la zona que trabajas. Puedes <b>dibujarla</b> en el mapa o <b>elegir barrios</b> tocándolos, como en un portal inmobiliario.</p>
+      <div class="row2">
+        <button class="pri" id="btnDibujar">✏️ Dibujar zona</button>
+        <button id="btnBarrios">🏘️ Elegir barrios</button>
+      </div>
+      <div id="barrioHint" class="hint hidden">Toca el mapa para añadir o quitar barrios. <button class="pri sm" id="btnGuardarBarrios">Guardar selección</button> <button class="sm" id="btnCancelarBarrios">Cancelar</button></div>
+      <ul id="zonasList" class="zl"></ul>
+    </div>
+  </section>
+
+  <!-- CRM -->
+  <section id="v-crm" class="view scroll">
+    <div class="crmhead"><h2>Mis oportunidades</h2><span class="muted" id="crmResumen"></span></div>
+    <div class="kanban" id="kanban"></div>
+  </section>
+
+  <!-- RUTA -->
+  <section id="v-ruta" class="view">
+    <div id="mapR"></div>
+    <div class="side">
+      <h2>Ruta del día</h2>
+      <p class="muted">Las oportunidades en «Por visitar» e «Interesado», ordenadas por el camino más corto desde donde estás.</p>
+      <div class="row2"><button class="pri" id="btnRuta">🧭 Calcular ruta</button><a class="btn" id="btnGmaps" target="_blank" rel="noopener">Abrir en Google Maps</a></div>
+      <ol id="rutaList" class="rl"></ol>
+    </div>
+  </section>
+
+  <!-- PANEL -->
+  <section id="v-panel" class="view scroll">
+    <h2>Panel comercial</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card"><h3>Embudo de ventas</h3><div id="embudo"></div></div>
+      <div class="card"><h3>Lo que hay en tu radar</h3><div id="radarSect"></div></div>
+      <div class="card"><h3>Cartera de clientes por sector <small class="muted">(datos de prueba)</small></h3><div id="cartera"></div></div>
+      <div class="card"><h3>Próximas acciones</h3><ul id="proximas" class="pl"></ul></div>
+    </div>
+  </section>
+</main>
+
+<!-- CHAT -->
+<button id="chatBtn" class="chatBtn" title="Asistente">💬</button>
+<div id="chat" class="chat hidden">
+  <div class="chatHead"><b>Aqua · asistente</b><small>Gemini en Vertex AI</small><button id="chatClose">✕</button></div>
+  <div class="chatBody" id="chatBody"></div>
+  <div class="chips" id="chatChips"></div>
+  <form id="chatForm"><input id="chatIn" placeholder="Pregunta sobre tu zona, clientes, precios…" autocomplete="off"><button class="pri">➤</button></form>
+</div>
+
+<div id="toast" class="toast"></div>
+<div id="loading" class="loading hidden"><div class="spin"></div><div id="loadingTxt">Cargando…</div></div>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b2540;color:#0b2540;height:100vh;overflow:hidden}
-header{position:absolute;top:0;left:0;right:0;z-index:1000;display:flex;align-items:center;gap:10px;padding:10px 14px;background:linear-gradient(90deg,#0a3d6b,#0f6fb3);color:#fff;box-shadow:0 2px 10px #0004}
-header b{font-size:18px}header small{opacity:.8}.sp{flex:1}
-button{border:0;border-radius:10px;padding:8px 12px;font-weight:600;cursor:pointer;background:#fff;color:#0a3d6b}
-#map{position:absolute;top:56px;bottom:0;left:0;right:0}
-#stats{position:absolute;top:66px;left:10px;z-index:900;background:#fff;border-radius:12px;padding:8px 12px;box-shadow:0 2px 10px #0003;font-size:13px}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 8px}
-#panel{position:absolute;z-index:1100;right:0;top:56px;bottom:0;width:380px;max-width:100%;background:#fff;transform:translateX(105%);transition:.3s;box-shadow:-4px 0 20px #0004;overflow:auto;padding:16px}
-#panel.on{transform:none}
-@media(max-width:700px){#panel{top:auto;height:70vh;width:100%;transform:translateY(105%);border-radius:18px 18px 0 0}}
-.tag{display:inline-block;padding:3px 10px;border-radius:20px;color:#fff;font-weight:700;font-size:12px}
-.row{display:flex;justify-content:space-between;border-bottom:1px solid #eee;padding:7px 0;font-size:14px}.row span:first-child{color:#667}
-.score{height:8px;border-radius:5px;background:#eee;overflow:hidden;margin:6px 0 12px}.score i{display:block;height:100%}
-.act{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.act a,.act button{flex:1;text-align:center;text-decoration:none;background:#0f6fb3;color:#fff;padding:10px;border-radius:10px;font-weight:600;font-size:14px}
-.note{font-size:11px;color:#889;margin-top:12px}
-#load{position:absolute;inset:0;z-index:2000;background:#0b2540e0;color:#fff;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-size:16px}
-.pulse{width:18px;height:18px;border-radius:50%;background:#1e90ff;border:3px solid #fff;box-shadow:0 0 0 0 #1e90ff88;animation:p 1.6s infinite}@keyframes p{to{box-shadow:0 0 0 22px #1e90ff00}}
-</style></head><body>
-<header><b>💧 AquaRadar</b><small>prospección alrededor de ti</small><span class="sp"></span><button id="re">📍 Buscar aquí</button></header>
-<div id="map"></div>
-<div id="stats">Cargando…</div>
-<div id="panel"></div>
-<div id="load"><div class="pulse"></div><div id="lt">Detectando tu ubicación…</div></div>
-<script>
-const map=L.map('map',{zoomControl:false}).setView([40.4168,-3.7038],15);
-L.control.zoom({position:'bottomleft'}).addTo(map);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19}).addTo(map);
-let layer=L.layerGroup().addTo(map),me;
-const COL={v:'#16a34a',a:'#eab308',r:'#dc2626'};
-// Perfiles de interés para agua/café en oficina
-const P=[
- [/office|company|coworking|it|insurance|lawyer|accountant|estate_agent|financial|government|consulting/,'Oficina',90,[8,120]],
- [/dentist|doctors|clinic|hospital|physiotherapist|veterinary|pharmacy/,'Salud',85,[5,60]],
- [/fitness|gym|sports_centre|dojo|dance/,'Gimnasio / deporte',88,[4,30]],
- [/school|college|university|kindergarten|language_school|driving_school|music_school/,'Educación',82,[10,90]],
- [/hairdresser|beauty|car_repair|car|garage|workshop|bank/,'Comercio con espera',62,[3,15]],
- [/hotel|hostel|guest_house|townhall|library|community_centre/,'Atención al público',65,[6,40]],
- [/supermarket|convenience|bakery|clothes|shoes|mobile_phone|optician|furniture|hardware|florist|books/,'Comercio',45,[2,12]],
- [/restaurant|cafe|bar|pub|fast_food|ice_cream|vending|kiosk/,'Hostelería',20,[3,20]],
-];
-function hash(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
-function rnd(seed){return()=>((seed=Math.imul(seed^seed>>>15,seed|1)+0x6d2b79f5)>>>0)/4294967296}
-function profile(t){const k=[t.office,t.amenity,t.shop,t.leisure,t.healthcare,t.craft,t.tourism].filter(Boolean).join(' ');
- for(const p of P)if(p[0].test(k))return{cat:p[1],base:p[2],emp:p[3],k};return{cat:'Otros',base:50,emp:[2,15],k}}
-function enrich(e){const t=e.tags,pr=profile(t),r=rnd(hash(String(e.id)));
- const emp=Math.round(pr.emp[0]+r()*(pr.emp[1]-pr.emp[0]));
- let s=pr.base+(emp>25?8:emp<5?-10:0)+Math.round(r()*16-8);const comp=r()<.22;if(comp)s-=25;s=Math.max(3,Math.min(99,s));
- const fact=Math.round(emp*(45+r()*70))*1000;
- const letras='ABBBBBBBBBBBBBBBB';const cif=letras[Math.floor(r()*letras.length)]+String(Math.floor(r()*1e8)).padStart(8,'0');
- return{name:t.name,cat:pr.cat,tipo:(pr.k||'').replace(/_/g,' '),emp,s,comp,fact,cif,
-  lvl:s>=70?'v':s>=45?'a':'r',
-  dir:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(', ')||null,cp:t['addr:postcode'],
-  tel:t.phone||t['contact:phone'],web:t.website||t['contact:website'],mail:t.email||t['contact:email'],
-  hor:t.opening_hours,lat:e.lat??e.center.lat,lon:e.lon??e.center.lon,
-  bot:Math.max(1,Math.round(emp*1.6/2)),fuentes:Math.max(1,Math.ceil(emp/12))}}
-function fmt(n){return n.toLocaleString('es-ES')}
-function show(c){const p=document.getElementById('panel'),lab={v:'MUY INTERESANTE',a:'INTERÉS MEDIO',r:'POCO INTERÉS'}[c.lvl];
- const nav=`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lon}`;
- p.innerHTML=`<button onclick="panel.classList.remove('on')" style="float:right;background:#eee">✕</button>
- <span class="tag" style="background:${COL[c.lvl]}">${lab}</span><h2 style="margin:10px 0 2px">${c.name}</h2><div style="color:#667">${c.cat} · ${c.tipo}</div>
- <div class="score"><i style="width:${c.s}%;background:${COL[c.lvl]}"></i></div>
- <div class="row"><span>Puntuación</span><b>${c.s}/100</b></div>
- <div class="row"><span>Dirección</span><span>${c.dir?c.dir+(c.cp?' · '+c.cp:''):'—'}</span></div>
- <div class="row"><span>Teléfono</span><span>${c.tel||'—'}</span></div>
- <div class="row"><span>Web</span><span>${c.web?`<a href="${c.web}" target="_blank">abrir</a>`:'—'}</span></div>
- <div class="row"><span>Email</span><span>${c.mail||'—'}</span></div>
- <div class="row"><span>Horario</span><span style="max-width:60%;text-align:right">${c.hor||'—'}</span></div>
- <h3 style="margin:16px 0 4px">Ficha mercantil <small style="color:#e67e22">(simulada)</small></h3>
- <div class="row"><span>CIF</span><span>${c.cif}</span></div>
- <div class="row"><span>Empleados</span><b>${c.emp}</b></div>
- <div class="row"><span>Facturación est.</span><span>${fmt(c.fact)} €</span></div>
- <div class="row"><span>Proveedor de agua actual</span><span>${c.comp?'⚠️ competencia':'ninguno detectado'}</span></div>
- <h3 style="margin:16px 0 4px">Propuesta sugerida</h3>
- <div class="row"><span>Fuentes / dispensadores</span><b>${c.fuentes}</b></div>
- <div class="row"><span>Botellones al mes</span><b>${c.bot}</b></div>
- <div class="row"><span>Ingreso potencial</span><b>${fmt(Math.round(c.fuentes*15+c.bot*7.5))} €/mes</b></div>
- <div class="act"><a href="${nav}" target="_blank">🧭 Ir</a>${c.tel?`<a href="tel:${c.tel}">📞 Llamar</a>`:''}<button onclick="this.textContent='✅ Guardado';this.style.background='#16a34a'">⭐ A mi ruta</button></div>
- <div class="note">Nombre, dirección y contacto: OpenStreetMap (reales). CIF, empleados y facturación son simulados para la demo; en producción vendrían de una API mercantil (Infoempresa, Axesor, eInforma, Librebor).</div>`;
- p.classList.add('on')}
-async function load(lat,lon){document.getElementById('load').style.display='flex';lt.textContent='Buscando empresas cercanas…';
- layer.clearLayers();if(me)me.remove();
- me=L.marker([lat,lon],{icon:L.divIcon({html:'<div class="pulse"></div>',className:'',iconSize:[24,24]})}).addTo(map);
- L.circle([lat,lon],{radius:300,color:'#0f6fb3',weight:1,fillOpacity:.04}).addTo(layer);map.setView([lat,lon],17);
- const q=`[out:json][timeout:25];(nwr(around:300,${lat},${lon})[name][~"^(office|amenity|shop|leisure|healthcare|craft|tourism)$"~"."];);out center 200;`;
- let els=[];for(const u of['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass-api.de/api/interpreter']){
-  try{const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q)});if(r.ok){els=(await r.json()).elements;break}}catch(e){}}
- const cs=els.filter(e=>!/bench|parking|waste|toilets|bicycle|post_box|recycling|fountain|telephone|atm|place_of_worship|charging|shelter|drinking|grave|clock/.test(e.tags.amenity||'')).map(enrich);
- const n={v:0,a:0,r:0};cs.sort((a,b)=>a.s-b.s).forEach(c=>{n[c.lvl]++;
-  L.circleMarker([c.lat,c.lon],{radius:c.lvl=='v'?10:8,color:'#fff',weight:2,fillColor:COL[c.lvl],fillOpacity:.95,bubblingMouseEvents:false}).bindTooltip(c.name).on('click',()=>show(c)).addTo(layer)});
- stats.innerHTML=`<b>${cs.length}</b> negocios a 300 m<span class="dot" style="background:${COL.v}"></span>${n.v}<span class="dot" style="background:${COL.a}"></span>${n.a}<span class="dot" style="background:${COL.r}"></span>${n.r}`;
- document.getElementById('load').style.display='none';if(!cs.length)stats.innerHTML='No se encontraron negocios (o el servidor de mapas está ocupado). Pulsa «Buscar aquí».'}
-function locate(){lt.textContent='Detectando tu ubicación…';document.getElementById('load').style.display='flex';
- if(!navigator.geolocation)return load(40.4168,-3.7038);
- navigator.geolocation.getCurrentPosition(p=>load(p.coords.latitude,p.coords.longitude),()=>{const c=map.getCenter();load(c.lat,c.lng)},{enableHighAccuracy:true,timeout:9000})}
-re.onclick=()=>{const c=map.getCenter();load(c.lat,c.lng)};
-map.on('click',()=>panel.classList.remove('on'));
-locate();
-</script></body></html>
+<script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.min.js"></script>
+<script src="app.js?v=7"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+node_modules/
+.claude/
+functions/node_modules/
+*.log
