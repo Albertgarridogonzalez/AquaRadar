@@ -177,14 +177,59 @@ function pintarFiltros() {
   $("#filters").onclick = (e) => { const c = e.target.closest("[data-f]"); if (!c) return; S.filtros[c.dataset.f] ^= 1; pintarFiltros(); pintarNegocios(); };
   $("#fSector").onchange = (e) => { S.sector = e.target.value; pintarNegocios(); };
 }
-function pintarNegocios() {
+// ── Marcadores sin solaparse, según el zoom (como en un portal inmobiliario) ──
+//  · zoom 17 o más: todos, y los que se pisan se separan un poco con una línea a su sitio real
+//  · zoom 15-16: si dos se pisan queda el de más puntuación
+//  · zoom 14 o menos: bolas grises con el número de empresas de cada zona
+const PRIO = { verde: 3, cliente: 2, amarillo: 1, rojo: 0 };
+const OFFS = [[0, 0], [0, -27], [0, 27], [39, 0], [-39, 0], [39, -27], [-39, -27], [39, 27], [-39, 27], [0, -54], [0, 54], [78, 0], [-78, 0]];
+function pinMarker(n, ll) {
+  const nv = n.score.nivel, txt = nv === "cliente" ? "★" : n.score.total;
+  return L.marker(ll, { icon: L.divIcon({ html: `<div class="pin p-${nv}">${txt}</div>`, className: "pinw", iconSize: [34, 24], iconAnchor: [17, 12] }), zIndexOffset: PRIO[nv] * 100 + n.score.total, riseOnHover: true })
+    .bindTooltip(`${esc(n.nombre)} · ${n.score.total}`).on("click", () => abrirFicha(n));
+}
+function pintarPins() {
   capa.clearLayers();
-  const vs = visibles();
-  [...vs].reverse().forEach((n) => {
-    const nv = n.score.nivel, txt = nv === "cliente" ? "★" : n.score.total;
-    L.marker([n.lat, n.lon], { icon: L.divIcon({ html: `<div class="pin p-${nv}">${txt}</div>`, className: "pinw", iconSize: [34, 24], iconAnchor: [17, 12] }), zIndexOffset: nv === "verde" ? 300 : nv === "cliente" ? 200 : nv === "amarillo" ? 100 : 0, riseOnHover: true })
-      .bindTooltip(`${n.nombre} · ${n.score.total}`).on("click", () => abrirFicha(n)).addTo(capa);
+  const vs = S.vis || [], z = map.getZoom();
+  if (!vs.length) return;
+  if (z <= 14) {
+    // Bolas grises por zonas: agrupa las empresas a menos de 80 px de cada grupo (sin bolas solapadas)
+    const grupos = [];
+    vs.forEach((n) => {
+      const p = map.project([n.lat, n.lon], z);
+      const g = grupos.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 80);
+      if (g) { g.m.push(n); g.x += (p.x - g.x) / g.m.length; g.y += (p.y - g.y) / g.m.length; } else grupos.push({ x: p.x, y: p.y, m: [n] });
+    });
+    grupos.map((q) => q.m).forEach((g) => {
+      if (g.length === 1) return pinMarker(g[0], [g[0].lat, g[0].lon]).addTo(capa);
+      const lat = g.reduce((a, n) => a + n.lat, 0) / g.length, lon = g.reduce((a, n) => a + n.lon, 0) / g.length;
+      const verdes = g.filter((n) => n.score.nivel === "verde").length, d = g.length > 50 ? 54 : g.length > 15 ? 46 : 38;
+      L.marker([lat, lon], { icon: L.divIcon({ html: `<div class="clu" style="width:${d}px;height:${d}px"><b>${g.length}</b>${verdes ? `<i>${verdes}</i>` : ""}</div>`, className: "pinw", iconSize: [d, d], iconAnchor: [d / 2, d / 2] }), zIndexOffset: 500 })
+        .bindTooltip(`${g.length} empresas · ${verdes} muy interesantes`)
+        .on("click", () => map.flyToBounds(L.latLngBounds(g.map((n) => [n.lat, n.lon])).pad(0.3), { maxZoom: 17, duration: 0.6 })).addTo(capa);
+    });
+    return;
+  }
+  const W = 38, H = 26, puestos = [], separar = z >= 17;
+  const orden = [...vs].sort((a, b) => PRIO[b.score.nivel] - PRIO[a.score.nivel] || b.score.total - a.score.total);
+  const choca = (x, y) => puestos.some((q) => Math.abs(q.x - x) < W && Math.abs(q.y - y) < H);
+  orden.forEach((n) => {
+    const p = map.project([n.lat, n.lon], z);
+    const off = (separar ? OFFS : OFFS.slice(0, 1)).find(([dx, dy]) => !choca(p.x + dx, p.y + dy));
+    if (!off) return; // no cabe: se oculta (queda el de más puntuación)
+    const x = p.x + off[0], y = p.y + off[1]; puestos.push({ x, y });
+    const ll = map.unproject([x, y], z);
+    if (off[0] || off[1]) {
+      L.polyline([[n.lat, n.lon], ll], { color: "#0f1b2a", weight: 1.2, opacity: 0.45, interactive: false }).addTo(capa);
+      L.circleMarker([n.lat, n.lon], { radius: 3, color: "#fff", weight: 1.5, fillColor: COL[n.score.nivel], fillOpacity: 1, interactive: false }).addTo(capa);
+    }
+    pinMarker(n, ll).addTo(capa);
   });
+}
+map.on("zoomend", pintarPins);
+function pintarNegocios() {
+  const vs = visibles();
+  S.vis = vs; pintarPins();
   const c = (k) => S.negocios.filter((n) => n.score.nivel === k).length;
   $("#stats").innerHTML = `<b>${S.negocios.length}</b> negocios · <span style="color:${COL.verde}">● ${c("verde")}</span> <span style="color:${COL.amarillo}">● ${c("amarillo")}</span> <span style="color:${COL.rojo}">● ${c("rojo")}</span> <span style="color:${COL.cliente}">● ${c("cliente")} clientes</span>`;
   $("#list").innerHTML = vs.map((n, i) => `<div class="li" data-i="${S.negocios.indexOf(n)}"><div class="sc" style="background:${COL[n.score.nivel]}">${n.score.total}</div><div><b>${esc(n.nombre)}</b><small>${esc(n.tipo)} · ${n.distancia != null ? n.distancia + " m" : ""}${n.competencia ? " · ⚠️ competencia" : ""}</small></div></div>`).join("") || `<p class="muted" style="padding:14px">Sin resultados con estos filtros.</p>`;

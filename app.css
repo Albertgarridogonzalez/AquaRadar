@@ -448,3 +448,7 @@ input:focus-visible,textarea:focus-visible{outline:none}
   body.conficha .top{opacity:1;pointer-events:auto}
   body.conficha .tabs{transform:none}
 }
+/* Bolas grises de zona con el número de empresas (y cuántas son muy interesantes) */
+.clu{position:relative;border-radius:50%;background:rgba(71,85,105,.88);color:#fff;display:grid;place-items:center;border:3px solid rgba(255,255,255,.95);box-shadow:0 0 0 6px rgba(71,85,105,.18),0 8px 18px -6px rgba(15,27,42,.55);font:650 14px/1 "Geist",system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .2s var(--ease)}
+.clu:hover{transform:scale(1.1)}
+.clu i{position:absolute;top:-6px;right:-8px;font-style:normal;font-size:10.5px;background:#16a34a;color:#fff;border:2px solid #fff;border-radius:9px;padding:2px 5px;line-height:1}
