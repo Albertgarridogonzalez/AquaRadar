@@ -448,7 +448,8 @@ function pintarPanel() {
 }
 
 // ── Chat ──────────────────────────────────────────────────────────
-function msg(rol, texto) { S.chat.push({ rol, texto }); const d = document.createElement("div"); d.className = "msg " + rol; d.textContent = texto; $("#chatBody").append(d); $("#chatBody").scrollTop = 1e9; return d; }
+function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\n)\s*[*-] /g, "$1• "); }
+function msg(rol, texto) { S.chat.push({ rol, texto }); const d = document.createElement("div"); d.className = "msg " + rol; d.innerHTML = md(texto); $("#chatBody").append(d); $("#chatBody").scrollTop = 1e9; return d; }
 function chatBienvenida() {
   msg("ia", `Hola, soy Aqua. Conozco los negocios de tu radar, tus oportunidades y la cartera de clientes. ¿En qué te ayudo?`);
   $("#chatChips").innerHTML = ["¿Cuáles son los 5 mejores para visitar hoy?", "¿Qué clínicas tengo cerca?", "Resume mi embudo de ventas", "¿Qué ofrezco a un gimnasio de 20 empleados?"].map((t) => `<button>${t}</button>`).join("");
@@ -465,7 +466,7 @@ $("#chatForm").onsubmit = async (e) => {
       mensajes: S.chat.slice(0, -1).filter((m, i) => i > 0),
       contexto: { comercial: comercialNombre(), negocios: S.negocios.map((n) => ({ nombre: n.nombre, tipo: n.tipo, sector: n.sector, score: n.score.total, nivel: n.score.nivel, competencia: !!n.competencia, distancia: n.distancia })), leads: S.leads, noticias: [...(S.nz?.noticias || []), ...(S.nz?.demo || [])].slice(0, 15).map((n) => ({ titulo: n.titulo, medio: n.medio, relevancia: n.relevancia, oportunidad: n.oportunidad, demo: !!n.demo })) },
     });
-    d.textContent = r.texto; S.chat[S.chat.length - 1].texto = r.texto;
+    d.innerHTML = md(r.texto); S.chat[S.chat.length - 1].texto = r.texto;
   } catch (er) { d.textContent = "No he podido responder: " + er.message; S.chat.pop(); }
 };
 
