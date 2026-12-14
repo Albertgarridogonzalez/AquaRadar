@@ -442,3 +442,9 @@ input:focus-visible,textarea:focus-visible{outline:none}
   .top{transition:opacity .25s var(--ease)}
   body.conficha .top{opacity:0;pointer-events:none}
 }
+@media(max-width:700px){
+  /* la ficha ocupa la pantalla entre la cabecera y el menú inferior, que siguen visibles */
+  .panel{position:absolute;inset:0;z-index:900}
+  body.conficha .top{opacity:1;pointer-events:auto}
+  body.conficha .tabs{transform:none}
+}

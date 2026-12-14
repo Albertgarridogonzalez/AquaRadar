@@ -38,6 +38,7 @@ map.on("click", () => cerrarFicha());
 // ── Vistas ────────────────────────────────────────────────────────
 let mapZ, mapR;
 function vista(v) {
+  if ($("#ficha")?.classList.contains("on")) cerrarFichaUI();
   if (v !== "zonas" && modoZona) setModo(null);
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("on", s.id === "v-" + v));
