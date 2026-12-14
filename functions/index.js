@@ -9,6 +9,7 @@ const seed = require("./seed");
 setGlobalOptions({ region: "europe-southwest1", maxInstances: 5 });
 admin.initializeApp();
 const db = admin.firestore();
+db.settings({ ignoreUndefinedProperties: true });
 const PROJECT = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "aquaradar-zaorit";
 
 // ── Límites de gasto ──────────────────────────────────────────────
