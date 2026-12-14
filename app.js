@@ -52,20 +52,18 @@ $("#tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) vista
 
 // ── Arranque ──────────────────────────────────────────────────────
 async function init() {
-  loading("Conectando…");
+  pintarFiltros(); chatBienvenida();
+  localizar(true); // la ubicación y la búsqueda arrancan ya, en paralelo con los datos
   try {
     S.init = await api("/init");
     $("#comercial").innerHTML = S.init.comerciales.map((c) => `<option value="${c.id}">${esc(c.nombre)}</option>`).join("");
     $("#comercial").value = S.comercial;
-    await cargarComercial();
+    await cargarComercial({ zonas: S.init.zonas, leads: S.init.leads });
+    pintarFiltros();
   } catch (e) { toast("No se pudo conectar con el servidor: " + e.message, 6000); }
-  loading(false);
-  pintarFiltros();
-  chatBienvenida();
-  localizar(true);
 }
-async function cargarComercial() {
-  [S.zonas, S.leads] = await Promise.all([api("/zonas"), api("/leads")]);
+async function cargarComercial(pre) {
+  [S.zonas, S.leads] = pre?.zonas ? [pre.zonas, pre.leads] : await Promise.all([api("/zonas"), api("/leads")]);
   S.zonas.forEach((z) => (z.anillo = JSON.parse(z.anillo || "[]")));
   $("#zonaSel").innerHTML = `<option value="">Buscar en mi zona…</option>` + S.zonas.map((z) => `<option value="${z.id}">${esc(z.nombre)}</option>`).join("");
   capaZonas.clearLayers();
@@ -76,11 +74,11 @@ $("#comercial").onchange = async (e) => { S.comercial = localStorage.comercial =
 // ── Radar ─────────────────────────────────────────────────────────
 function localizar(auto) {
   if (!navigator.geolocation) return buscarEn(map.getCenter().lat, map.getCenter().lng);
-  loading("Detectando tu ubicación…");
+  $("#stats").textContent = "Detectando tu ubicación…";
   navigator.geolocation.getCurrentPosition(
     (p) => { S.me = [p.coords.latitude, p.coords.longitude]; buscarEn(...S.me, true); },
     () => { loading(false); if (auto) toast("Sin permiso de ubicación: busco en el centro del mapa"); buscarEn(map.getCenter().lat, map.getCenter().lng); },
-    { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
+    { enableHighAccuracy: false, timeout: 7000, maximumAge: 300000 });
 }
 async function buscarEn(lat, lon, esYo) {
   const radio = +$("#radio").value;
@@ -182,7 +180,8 @@ function pintarNegocios() {
   capa.clearLayers();
   const vs = visibles();
   [...vs].reverse().forEach((n) => {
-    L.circleMarker([n.lat, n.lon], { radius: n.score.nivel === "verde" ? 11 : n.score.nivel === "cliente" ? 10 : 8, color: "#fff", weight: 2, fillColor: COL[n.score.nivel], fillOpacity: 0.95, bubblingMouseEvents: false })
+    const nv = n.score.nivel, txt = nv === "cliente" ? "★" : n.score.total;
+    L.marker([n.lat, n.lon], { icon: L.divIcon({ html: `<div class="pin p-${nv}">${txt}</div>`, className: "pinw", iconSize: [34, 24], iconAnchor: [17, 12] }), zIndexOffset: nv === "verde" ? 300 : nv === "cliente" ? 200 : nv === "amarillo" ? 100 : 0, riseOnHover: true })
       .bindTooltip(`${n.nombre} · ${n.score.total}`).on("click", () => abrirFicha(n)).addTo(capa);
   });
   const c = (k) => S.negocios.filter((n) => n.score.nivel === k).length;
@@ -204,28 +203,38 @@ function marcarSel(n) {
     .bindTooltip(esc(n.nombre), { permanent: true, direction: "top", offset: [0, -16], className: "seltip" }).addTo(map);
   // Se centra en la parte del mapa que deja libre la ficha (a la izquierda en ordenador, arriba en el móvil)
   const z = Math.max(map.getZoom(), 18), movil = matchMedia("(max-width:700px)").matches, sz = map.getSize();
-  const off = movil ? L.point(0, sz.y * 0.34) : L.point(Math.min(220, sz.x / 4), 0);
+  const off = movil ? L.point(0, 0) : L.point(Math.min(220, sz.x / 4), 0);
   const centro = map.unproject(map.project([n.lat, n.lon], z).add(off), z);
   map.flyTo(centro, z, { duration: 0.9 });
 }
+// En el móvil la ficha es un modal: el botón «atrás» del teléfono también la cierra
+window.addEventListener("popstate", () => { if ($("#ficha").classList.contains("on")) cerrarFicha(); });
+function cerrarFichaUI() { if (history.state?.ficha) history.back(); else cerrarFicha(); }
 function cerrarFicha() { $("#ficha").classList.remove("on"); $("#v-radar").classList.remove("conficha"); document.body.classList.remove("conficha"); selMarker?.remove(); selMarker = null; }
 async function abrirFicha(n) {
   const p = $("#ficha");
+  if (esMovil() && !history.state?.ficha) history.pushState({ ficha: 1 }, "");
   marcarSel(n); $("#v-radar").classList.add("conficha"); document.body.classList.add("conficha");
   S.ficha = { ...n, cargando: true };
-  p.innerHTML = cabecera(n) + `<div class="pb"><div class="skel"></div><div class="skel" style="width:70%"></div><div class="skel"></div><p class="muted">Consultando Google, el Catastro y la IA…</p></div>`;
+  p.innerHTML = cabecera(n) + `<div class="pb"><div class="skel"></div><div class="skel" style="width:70%"></div><div class="skel"></div><p class="muted">Consultando Google y el Catastro…</p></div>`;
   p.classList.add("on"); p.scrollTop = 0;
   try {
     const f = await api(`/ficha?id=${encodeURIComponent(n.id)}`);
     f.distancia = n.distancia; S.ficha = f;
     const i = S.negocios.findIndex((x) => x.id === f.id); if (i >= 0) { S.negocios[i].score = f.score; pintarNegocios(); }
+    if (!f.ia) f.iaCargando = true;
     pintarFicha("resumen");
+    if (!f.ia) api(`/fichaIA?id=${encodeURIComponent(f.id)}`).then((ia) => { f.ia = ia; }).catch(() => {}).finally(() => {
+      f.iaCargando = false;
+      if (S.ficha === f && $("#ficha").classList.contains("on") && $(".ptabs button.on")?.dataset.t === "resumen") { const y = p.scrollTop; pintarFicha("resumen"); p.scrollTop = y; }
+    });
   } catch (e) { p.querySelector(".pb").innerHTML = `<div class="box">No se pudo cargar la ficha: ${esc(e.message)}</div>`; }
 }
 function cabecera(f, tab) {
-  return `<div class="ph"><button class="x sm" onclick="cerrarFicha()" aria-label="Cerrar">✕</button>
-  <span class="tag" style="background:${COL[f.score.nivel]}">${NIVEL[f.score.nivel]} · ${f.score.total}/100</span>
-  <h2>${esc(f.nombre)}</h2><div class="muted">${esc(f.tipo)}${f.distancia != null ? " · a " + f.distancia + " m" : ""}</div>
+  return `<div class="ph"><button class="x sm" onclick="cerrarFichaUI()" aria-label="Cerrar y volver al mapa">✕</button>
+  <div class="hero"><div class="ring" style="--p:${f.score.total};--c:${COL[f.score.nivel]}"><b>${f.score.total}</b></div>
+  <div class="heroTxt"><span class="tag" style="--c:${COL[f.score.nivel]}">${NIVEL[f.score.nivel]}</span>
+  <h2>${esc(f.nombre)}</h2><div class="muted">${esc(f.tipo)}${f.distancia != null ? " · a " + f.distancia + " m" : ""}</div></div></div>
   ${tab ? `<div class="ptabs">${[["resumen", "Resumen"], ["noticias", "📰 Noticias"], ["contactar", "✉️ Contactar"], ["crm", "📋 Seguimiento"]].map(([k, v]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${v}</button>`).join("")}</div>` : ""}</div>`;
 }
 function pintarFicha(tab) {
@@ -235,7 +244,7 @@ function pintarFicha(tab) {
   if (tab === "resumen") {
     const c = f.catastro;
     body = `
-    ${f.ia?.argumento ? `<div class="box ai"><b>💡 Por qué visitarle</b><br>${esc(f.ia.argumento)}${f.ia.preguntas?.length ? `<br><br><b>Preguntas para la visita</b><ul style="margin:4px 0 0;padding-left:18px">${f.ia.preguntas.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    ${f.iaCargando ? `<div class="box ai"><b>💡 Preparando el argumento de visita…</b><div class="skel"></div><div class="skel" style="width:65%"></div></div>` : ""}${f.ia?.argumento ? `<div class="box ai"><b>💡 Por qué visitarle</b><br>${esc(f.ia.argumento)}${f.ia.preguntas?.length ? `<br><br><b>Preguntas para la visita</b><ul style="margin:4px 0 0;padding-left:18px">${f.ia.preguntas.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}</div>` : ""}
     <div class="sec">Puntuación explicada</div>
     ${f.score.partes.map((x) => `<div class="score"><span>${x.clave}</span><div class="bar"><i style="width:${x.max ? Math.max(0, x.puntos) / x.max * 100 : 100}%;background:${x.puntos < 0 ? COL.rojo : COL.verde}"></i></div><b style="text-align:right">${x.puntos > 0 ? "+" : ""}${x.puntos}</b></div><div class="muted" style="font-size:12px;margin:-2px 0 6px 116px">${esc(x.motivo)}</div>`).join("")}
     <div class="sec">Contacto <span class="badge">Google</span></div>

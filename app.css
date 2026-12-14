@@ -401,3 +401,44 @@ input:focus-visible,textarea:focus-visible{outline:none}
   #v-radar.conficha .searchbox,#v-radar.conficha .toolbar,#v-radar.conficha .filters,#v-radar.conficha .stats{opacity:0;pointer-events:none}
   #v-radar.conficha ~ .chatBtn,body.conficha .chatBtn{opacity:0;pointer-events:none}
 }
+
+/* ═════════════ Tema 2026 · segunda pasada ═════════════ */
+/* Mapa claro casi monocromo: el color queda solo para los negocios */
+.leaflet-tile-pane{filter:grayscale(.92) brightness(1.06) contrast(.88)}
+/* Marcadores en pastilla con la puntuación */
+.pinw{background:none;border:0}
+.pin{min-width:34px;height:24px;padding:0 7px;border-radius:12px;display:flex;align-items:center;justify-content:center;font:650 12px/1 "Geist",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;border:2px solid #fff;box-shadow:0 4px 10px -3px rgba(15,27,42,.5);transition:transform .2s var(--ease);cursor:pointer}
+.pin:hover{transform:scale(1.18)}
+.p-verde{background:#16a34a}.p-amarillo{background:#d99a06}.p-rojo{background:#dc4a3f;opacity:.85;min-width:28px;height:20px;font-size:11px}.p-cliente{background:#2563eb}
+/* Cabecera de la ficha con anillo de puntuación */
+.hero{display:flex;gap:14px;align-items:center;margin:2px 40px 12px 0}
+.ring{--p:0;flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) calc(var(--p)*1%),#e9edf2 0);position:relative}
+.ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#fff}
+.ring b{position:relative;font-size:22px;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.heroTxt{min-width:0}
+.heroTxt h2{margin:4px 0 2px!important;font-size:21px;line-height:1.15}
+.tag{background:color-mix(in srgb,var(--c) 14%,#fff)!important;color:color-mix(in srgb,var(--c) 80%,#000)!important;padding:3px 8px;font-size:12px}
+.ph{padding-top:18px}
+/* Botones de la barra de acciones más rotundos */
+.acts button,.acts .btn{min-height:46px;border-radius:14px;font-weight:600}
+
+/* Móvil: la ficha ocupa toda la pantalla, como un modal, y se cierra con la cruz */
+@media(max-width:700px){
+  .panel{position:fixed;inset:0;height:auto;width:100%;border-radius:0;z-index:1400;transform:translateY(100%);box-shadow:none;padding-top:env(safe-area-inset-top)}
+  .panel.on{transform:none}
+  .panel .ph{border-radius:0;padding-top:14px}
+  .panel .ph::before{display:none}
+  .ph .x{width:40px;height:40px;border-radius:50%;font-size:16px;background:#eef1f5;border:0;top:12px;right:12px}
+  .hero{margin-right:48px}
+  .acts{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  body.conficha .tabs{transform:translateY(110%)}
+  .tabs{transition:transform .3s var(--ease)}
+}
+/* Cargando: aviso flotante que no bloquea la pantalla */
+.loading{inset:auto;top:calc(var(--top) + 14px);left:50%;transform:translateX(-50%);flex-direction:row;gap:10px;padding:10px 16px 10px 12px;border-radius:14px;background:rgba(15,27,42,.9);color:#fff;backdrop-filter:blur(14px);box-shadow:0 14px 30px -12px rgba(15,27,42,.6);pointer-events:none;font-size:14px;white-space:nowrap;animation:fadeUp .25s var(--ease)}
+.loading .spin{width:18px;height:18px;border-width:2.5px;border-color:rgba(255,255,255,.25);border-top-color:#fff}
+@media(max-width:700px){.loading{bottom:auto;top:calc(var(--top) + 64px)}}
+@media(max-width:700px){
+  .top{transition:opacity .25s var(--ease)}
+  body.conficha .top{opacity:0;pointer-events:none}
+}

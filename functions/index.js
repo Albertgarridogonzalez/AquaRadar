@@ -51,15 +51,18 @@ async function counter(name, max) {
 }
 
 // ── Seed ──────────────────────────────────────────────────────────
+let seedOk = false, comercialesCache = null;
 async function ensureSeed() {
+  if (seedOk) return;
   const meta = await db.doc("meta/seed").get();
-  if (meta.exists && meta.data().version === 2) return;
+  if (meta.exists && meta.data().version === 2) { seedOk = true; return; }
   const batch = db.batch();
   seed.COMERCIALES.forEach((c) => batch.set(db.doc(`comerciales/${c.id}`), c));
   seed.clientes().forEach((c) => batch.set(db.doc(`clientes/${c.id}`), c));
   seed.leads().forEach((l) => batch.set(db.doc(`leads/${l.id}`), l));
   batch.set(db.doc("meta/seed"), { version: 2, fecha: new Date().toISOString() });
   await batch.commit();
+  seedOk = true;
 }
 let clientesCache = null;
 async function getClientes() {
@@ -247,11 +250,10 @@ async function ficha(id) {
   if (s.exists && fresh(s.data().ts, 14)) return s.data().ficha;
   const x = await places(`places/${id}?languageCode=es&regionCode=ES`, null, DETAIL_MASK, "GET", "fichas");
   const p = mapPlace(x);
-  const cat = await catastro(p.lat, p.lon);
+  const [cat, clientes] = await Promise.all([catastro(p.lat, p.lon).catch(() => null), getClientes()]);
   const est = estimar(p.sector, cat);
   p.score = puntuar(p, { empleados: est?.empleados });
   const empleados = est?.empleados ?? EMPLEADOS_TIPICOS[p.sector];
-  const clientes = await getClientes();
   const parecidos = clientes.filter((c) => c.sector === p.sector)
     .map((c) => ({ ...c, distancia: Math.round(haversine(p.lat, p.lon, c.lat, c.lon)) }))
     .sort((a, b) => a.distancia - b.distancia).slice(0, 3);
@@ -276,19 +278,29 @@ async function ficha(id) {
     parecidos: parecidos.map((c) => ({ nombre: c.nombre, ciudad: c.ciudad, empleados: c.empleados, botellonesMes: c.botellonesMes, desde: c.desde, distancia: c.distancia })),
   };
   f.propuesta.totalMes = +f.propuesta.lineas.reduce((a, b) => a + b.importe, 0).toFixed(2);
-  try {
-    const r = await gemini(
-      `Eres jefe de ventas de una empresa de agua (fuentes y botellones) y café para empresas en España.
-Escribe en español de España, en tono directo y práctico (presenta el número de empleados como estimación, no como dato), un argumento comercial de 2 o 3 frases para visitar este negocio, y 3 preguntas clave para la visita.
-Negocio: ${f.nombre} (${f.tipo}, sector ${seed.SECTORES[f.sector].label}). Dirección: ${f.direccion}.
-Empleados estimados: ${empleados} (${f.estimacion.fuente}). Edificio: ${cat ? `${cat.uso}, ${cat.superficie} m², año ${cat.año}` : "sin datos"}.
-Valoración Google: ${f.valoracion || "sin datos"} (${f.reseñas} reseñas). ${f.competencia ? "Ya tiene proveedor: " + f.competencia : "No se le conoce proveedor de agua."}
-Propuesta: ${fuentes} fuentes, ${bot} botellones al mes${cafe ? ", café" : ""}, ${f.propuesta.totalMes} €/mes.
-Responde solo JSON: {"argumento": "...", "preguntas": ["...","...","..."]}`, { json: true });
-    f.ia = parseJson(r.text);
-  } catch (e) { logger.warn("IA ficha: " + e.message); }
   await ref.set({ ts: new Date().toISOString(), ficha: f });
   return f;
+}
+
+// IA de la ficha aparte: la ficha se enseña al momento y el argumento llega después
+async function fichaIA(id) {
+  if (!/^[\w-]{10,}$/.test(id)) throw Object.assign(new Error("Id no válido"), { status: 400 });
+  const ref = db.doc(`cacheFichas/${id}`);
+  const s = await ref.get();
+  if (!s.exists) throw Object.assign(new Error("Ficha no encontrada"), { status: 404 });
+  const f = s.data().ficha;
+  if (f.ia) return f.ia;
+  const r = await gemini(
+    `Eres jefe de ventas de una empresa de agua (fuentes y botellones) y café para empresas en España.
+Escribe en español de España, en tono directo y práctico (presenta el número de empleados como estimación, no como dato), un argumento comercial de 2 o 3 frases para visitar este negocio, y 3 preguntas clave para la visita.
+Negocio: ${f.nombre} (${f.tipo}, sector ${seed.SECTORES[f.sector].label}). Dirección: ${f.direccion}.
+Empleados estimados: ${f.estimacion.empleados} (${f.estimacion.fuente}). Edificio: ${f.catastro ? `${f.catastro.uso}, ${f.catastro.superficie} m², año ${f.catastro.año}` : "sin datos"}.
+Valoración Google: ${f.valoracion || "sin datos"} (${f.reseñas} reseñas). ${f.competencia ? "Ya tiene proveedor: " + f.competencia : "No se le conoce proveedor de agua."}
+Propuesta: ${f.propuesta.fuentes} fuentes, ${f.propuesta.botellonesMes} botellones al mes${f.propuesta.cafe ? ", café" : ""}, ${f.propuesta.totalMes} €/mes.
+Responde solo JSON: {"argumento": "...", "preguntas": ["...","...","..."]}`, { json: true });
+  f.ia = parseJson(r.text);
+  await ref.update({ "ficha.ia": f.ia });
+  return f.ia;
 }
 
 // ── Noticias reales (Google News RSS, gratuito) analizadas por Gemini ──
@@ -448,8 +460,13 @@ exports.api = onRequest({ cors: true, timeoutSeconds: 120, memory: "512MiB" }, a
     const comercial = String(q.comercial || b.comercial || "laura").replace(/[^\w-]/g, "").slice(0, 30);
     if (path === "/init") {
       await ensureSeed();
-      const cs = (await db.collection("comerciales").get()).docs.map((d) => d.data());
-      return res.json({ comerciales: cs, productos: seed.PRODUCTOS, sectores: seed.SECTORES, clientes: await getClientes() });
+      const [cs, clientes, zonas, leads] = await Promise.all([
+        comercialesCache || db.collection("comerciales").get().then((r) => (comercialesCache = r.docs.map((d) => d.data()))),
+        getClientes(),
+        db.collection(`comerciales/${comercial}/zonas`).get().then((r) => r.docs.map((d) => ({ id: d.id, ...d.data() }))),
+        db.collection("leads").where("comercial", "==", comercial).get().then((r) => r.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      ]);
+      return res.json({ comerciales: cs, productos: seed.PRODUCTOS, sectores: seed.SECTORES, clientes, zonas, leads });
     }
     if (path === "/lugares") {
       const txt = String(q.q || "").trim().slice(0, 120);
@@ -460,6 +477,7 @@ exports.api = onRequest({ cors: true, timeoutSeconds: 120, memory: "512MiB" }, a
       return res.json((j.places || []).map((p) => ({ id: p.id, nombre: p.displayName?.text, direccion: p.formattedAddress, tipo: p.primaryTypeDisplayName?.text || "", lat: p.location?.latitude, lon: p.location?.longitude })));
     }
     if (path === "/buscar") return res.json({ negocios: await buscar(b) });
+    if (path === "/fichaIA") return res.json(await fichaIA(String(q.id || b.id)));
     if (path === "/ficha") return res.json(await ficha(String(q.id || b.id)));
     if (path === "/noticias") return res.json(await noticias(b));
     if (path === "/noticiasZona") return res.json(await noticiasZona({ lat: q.lat ?? b.lat, lon: q.lon ?? b.lon }));
