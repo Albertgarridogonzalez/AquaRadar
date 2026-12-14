@@ -33,7 +33,7 @@ function baseMap(id, zoom = 16) {
 const map = baseMap("map", 17);
 const capa = L.layerGroup().addTo(map), capaZonas = L.layerGroup().addTo(map);
 let meMarker, radioCircle;
-map.on("click", () => $("#ficha").classList.remove("on"));
+map.on("click", () => cerrarFicha());
 
 // ── Vistas ────────────────────────────────────────────────────────
 let mapZ, mapR;
@@ -189,16 +189,29 @@ function pintarNegocios() {
   $("#stats").innerHTML = `<b>${S.negocios.length}</b> negocios · <span style="color:${COL.verde}">● ${c("verde")}</span> <span style="color:${COL.amarillo}">● ${c("amarillo")}</span> <span style="color:${COL.rojo}">● ${c("rojo")}</span> <span style="color:${COL.cliente}">● ${c("cliente")} clientes</span>`;
   $("#list").innerHTML = vs.map((n, i) => `<div class="li" data-i="${S.negocios.indexOf(n)}"><div class="sc" style="background:${COL[n.score.nivel]}">${n.score.total}</div><div><b>${esc(n.nombre)}</b><small>${esc(n.tipo)} · ${n.distancia != null ? n.distancia + " m" : ""}${n.competencia ? " · ⚠️ competencia" : ""}</small></div></div>`).join("") || `<p class="muted" style="padding:14px">Sin resultados con estos filtros.</p>`;
 }
-$("#list").onclick = (e) => { const li = e.target.closest(".li"); if (!li) return; const n = S.negocios[+li.dataset.i]; map.setView([n.lat, n.lon], 18); abrirFicha(n); };
+$("#list").onclick = (e) => { const li = e.target.closest(".li"); if (!li) return; const n = S.negocios[+li.dataset.i]; if (matchMedia("(max-width:700px)").matches) $("#list").classList.remove("on"); abrirFicha(n); };
 $("#listToggle").onclick = () => $("#list").classList.toggle("on");
-$("#stats").onclick = () => { if (S.negocios?.length && matchMedia("(max-width:700px)").matches) $("#list").classList.toggle("on"); };
-$("#map").addEventListener("click", () => { if (matchMedia("(max-width:700px)").matches) $("#list").classList.remove("on"); });
 $("#stats").onclick = () => { if (S.negocios?.length && matchMedia("(max-width:700px)").matches) $("#list").classList.toggle("on"); };
 $("#map").addEventListener("click", () => { if (matchMedia("(max-width:700px)").matches) $("#list").classList.remove("on"); });
 
 // ── Ficha ─────────────────────────────────────────────────────────
+// Negocio seleccionado: el mapa vuela hasta él (se aleja y se acerca) y el punto se resalta con un anillo que late
+let selMarker = null;
+function marcarSel(n) {
+  if (n.lat == null || n.lon == null) return;
+  selMarker?.remove();
+  selMarker = L.marker([n.lat, n.lon], { icon: L.divIcon({ html: `<div class="selm" style="--c:${COL[n.score?.nivel] || COL.verde}"></div>`, className: "", iconSize: [26, 26] }), zIndexOffset: 2000, interactive: false })
+    .bindTooltip(esc(n.nombre), { permanent: true, direction: "top", offset: [0, -16], className: "seltip" }).addTo(map);
+  // Se centra en la parte del mapa que deja libre la ficha (a la izquierda en ordenador, arriba en el móvil)
+  const z = Math.max(map.getZoom(), 18), movil = matchMedia("(max-width:700px)").matches, sz = map.getSize();
+  const off = movil ? L.point(0, sz.y * 0.34) : L.point(Math.min(220, sz.x / 4), 0);
+  const centro = map.unproject(map.project([n.lat, n.lon], z).add(off), z);
+  map.flyTo(centro, z, { duration: 0.9 });
+}
+function cerrarFicha() { $("#ficha").classList.remove("on"); $("#v-radar").classList.remove("conficha"); document.body.classList.remove("conficha"); selMarker?.remove(); selMarker = null; }
 async function abrirFicha(n) {
   const p = $("#ficha");
+  marcarSel(n); $("#v-radar").classList.add("conficha"); document.body.classList.add("conficha");
   S.ficha = { ...n, cargando: true };
   p.innerHTML = cabecera(n) + `<div class="pb"><div class="skel"></div><div class="skel" style="width:70%"></div><div class="skel"></div><p class="muted">Consultando Google, el Catastro y la IA…</p></div>`;
   p.classList.add("on"); p.scrollTop = 0;
@@ -210,7 +223,7 @@ async function abrirFicha(n) {
   } catch (e) { p.querySelector(".pb").innerHTML = `<div class="box">No se pudo cargar la ficha: ${esc(e.message)}</div>`; }
 }
 function cabecera(f, tab) {
-  return `<div class="ph"><button class="x sm" onclick="document.getElementById('ficha').classList.remove('on')">✕</button>
+  return `<div class="ph"><button class="x sm" onclick="cerrarFicha()" aria-label="Cerrar">✕</button>
   <span class="tag" style="background:${COL[f.score.nivel]}">${NIVEL[f.score.nivel]} · ${f.score.total}/100</span>
   <h2>${esc(f.nombre)}</h2><div class="muted">${esc(f.tipo)}${f.distancia != null ? " · a " + f.distancia + " m" : ""}</div>
   ${tab ? `<div class="ptabs">${[["resumen", "Resumen"], ["noticias", "📰 Noticias"], ["contactar", "✉️ Contactar"], ["crm", "📋 Seguimiento"]].map(([k, v]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${v}</button>`).join("")}</div>` : ""}</div>`;
@@ -543,7 +556,7 @@ function abrirLead(id) {
     cerrarLead();
     if (est !== l.estado) await moverLead(l.id, est); else { await api("/leads", l).catch((er) => toast(er.message)); pintarCRM(); toast("Guardado"); }
   };
-  if ($("#lsFicha")) $("#lsFicha").onclick = () => { cerrarLead(); vista("radar"); map.setView([l.lat, l.lon], 18); abrirFicha({ id: l.placeId, nombre: l.nombre, tipo: l.tipo, score: { nivel: "verde", total: l.score || 0, partes: [] } }); };
+  if ($("#lsFicha")) $("#lsFicha").onclick = () => { cerrarLead(); vista("radar"); abrirFicha({ id: l.placeId, lat: l.lat, lon: l.lon, nombre: l.nombre, tipo: l.tipo, score: { nivel: "verde", total: l.score || 0, partes: [] } }); };
 }
 function cerrarLead() { $("#leadSheet").classList.remove("on"); $("#sheetBg").classList.remove("on"); }
 $("#sheetBg").onclick = cerrarLead;
