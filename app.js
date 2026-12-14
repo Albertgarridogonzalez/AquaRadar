@@ -38,6 +38,7 @@ map.on("click", () => $("#ficha").classList.remove("on"));
 // ── Vistas ────────────────────────────────────────────────────────
 let mapZ, mapR;
 function vista(v) {
+  if (v !== "zonas" && modoZona) setModo(null);
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("on", s.id === "v-" + v));
   if (v === "zonas") { if (!mapZ) initZonas(); setTimeout(() => mapZ.invalidateSize(), 50); pintarZonas(); }
@@ -324,23 +325,31 @@ function initZonas() {
   if (S.me) mapZ.setView(S.me, 14); else mapZ.setView(map.getCenter(), 14);
   mapZ.pm.setLang("es");
   mapZ.on("pm:create", async (e) => {
+    if (modoZona !== "dibujo") { e.layer.remove(); return; }
     const ring = e.layer.getLatLngs()[0].map((p) => [+p.lng.toFixed(6), +p.lat.toFixed(6)]);
     e.layer.remove();
+    setModo(null);
     const nombre = prompt("Nombre de la zona:", `Zona ${S.zonas.length + 1}`); if (!nombre) return;
     await guardarZona({ nombre, tipo: "dibujo", anillo: ring });
   });
   mapZ.on("click", async (e) => {
-    if (!barrioModo) return;
+    if (modoZona !== "barrios" || consultando) return;
+    consultando = true; $("#mapZ").classList.add("cargando");
     try {
       const sel = await areaEn(e.latlng.lat, e.latlng.lng, mapZ.getZoom());
+      if (modoZona !== "barrios") return;
       if (!sel) return toast("No se pudo delimitar esta zona; prueba a dibujarla.");
       const i = barriosSel.findIndex((b) => b.id === sel.id);
       if (i >= 0) barriosSel.splice(i, 1); else barriosSel.push(sel);
       capaSel.clearLayers();
       barriosSel.forEach((b) => L.polygon(b.ring.map(([lo, la]) => [la, lo]), { color: "#f97316", weight: 2, fillOpacity: 0.25, dashArray: b.aprox ? "6 4" : null }).bindTooltip(b.nombre, { permanent: true, direction: "center" }).addTo(capaSel));
-    } catch { toast("No se pudo consultar la zona"); }
+      contarSel();
+    } catch { toast("No se pudo consultar la zona"); } finally { consultando = false; $("#mapZ").classList.remove("cargando"); }
   });
-  mapZ.on("zoomend", nivelHint);
+  mapZ.on("zoomend", () => { if (modoZona === "barrios") { setModo("barrios"); contarSel(); } });
+  mapZ.on("pm:drawend", () => { if (modoZona === "dibujo") setModo(null); });
+  // Escape cancela el modo activo
+  document.addEventListener("keydown", (k) => { if (k.key === "Escape" && modoZona) setModo(null); });
 }
 // Nivel según el zoom: barrio (≥15), distrito (13-14) o municipio (≤12)
 const nivelDeZoom = (z) => (z >= 15 ? "barrio" : z >= 13 ? "distrito" : "municipio");
@@ -387,18 +396,46 @@ $("#zonasList").onclick = async (e) => {
   if (b.dataset.buscar) { vista("radar"); $("#zonaSel").value = id; $("#zonaSel").onchange({ target: $("#zonaSel") }); }
   if (b.dataset.del && confirm(`¿Borrar la zona «${z.nombre}»?`)) { await api(`/zonas?id=${id}`, null, "DELETE"); S.zonas = S.zonas.filter((x) => x.id !== id); await cargarComercial(); pintarZonas(); }
 };
-$("#btnDibujar").onclick = () => { barrioFin(); mapZ.pm.enableDraw("Polygon", { snappable: true, finishOn: "dblclick" }); toast("Toca el mapa para marcar los vértices. Toca el primer punto para cerrar."); };
-$("#btnBarrios").onclick = () => { mapZ.pm.disableDraw(); barrioModo = true; nivelHint(); barriosSel = []; capaSel.clearLayers(); $("#barrioHint").classList.remove("hidden"); };
-function barrioFin() { barrioModo = false; $("#barrioHint").classList.add("hidden"); capaSel?.clearLayers(); }
-$("#btnCancelarBarrios").onclick = barrioFin;
+// ── Modo de edición de zonas: solo uno a la vez (dibujar o elegir barrios) ──
+var modoZona = null, consultando = false;
+function setModo(m) {
+  modoZona = m;
+  barrioModo = m === "barrios";
+  if (m !== "dibujo") try { mapZ.pm.disableDraw(); } catch {}
+  if (m !== "barrios") { barriosSel = []; capaSel?.clearLayers(); }
+  $("#btnDibujar").disabled = !!m; $("#btnBarrios").disabled = !!m;
+  $("#btnDibujar").classList.toggle("activo", m === "dibujo"); $("#btnBarrios").classList.toggle("activo", m === "barrios");
+  $("#zonasList").classList.toggle("bloq", !!m);
+  const c = $("#mapZ"); c.classList.toggle("modo-dibujo", m === "dibujo"); c.classList.toggle("modo-barrios", m === "barrios");
+  const h = $("#barrioHint");
+  if (!m) return h.classList.add("hidden");
+  h.classList.remove("hidden");
+  $("#modoTxt").innerHTML = m === "dibujo"
+    ? "<b>✏️ Dibujando zona.</b> Toca el mapa para marcar los vértices y pulsa «Terminar» (o toca el primer punto) para cerrarla."
+    : `<b>🏘️ Eligiendo ${({ barrio: "barrios", distrito: "distritos", municipio: "pueblos o ciudades enteras" })[nivelDeZoom(mapZ.getZoom())]}.</b> Toca el mapa para añadir o quitar. Acerca el zoom para barrios y aléjalo para pueblos enteros. <span id="selN"></span>`;
+  $("#btnGuardarBarrios").textContent = m === "dibujo" ? "Terminar" : "Guardar selección";
+}
+function contarSel() { const e = $("#selN"); if (e) e.textContent = barriosSel.length ? `(${barriosSel.length} elegidos)` : ""; }
+function barrioFin() { setModo(null); }
+$("#btnDibujar").onclick = () => {
+  if (modoZona) return;
+  setModo("dibujo");
+  mapZ.pm.enableDraw("Polygon", { snappable: true, finishOn: "dblclick" });
+};
+$("#btnBarrios").onclick = () => { if (modoZona) return; setModo("barrios"); };
+$("#btnCancelarBarrios").onclick = () => setModo(null);
 $("#btnGuardarBarrios").onclick = async () => {
+  if (modoZona === "dibujo") {
+    const d = mapZ.pm.Draw.Polygon;
+    if (!d._layer || d._layer.getLatLngs().length < 3) return toast("Marca al menos 3 puntos");
+    return d._finishShape();
+  }
   if (!barriosSel.length) return toast("Toca algún barrio primero");
   // Se une la selección en un único contorno (envolvente convexa) para buscar dentro
-  const pts = barriosSel.flatMap((b) => b.ring);
-  const hull = convexHull(pts);
+  const hull = convexHull(barriosSel.flatMap((b) => b.ring));
   const nombre = prompt("Nombre de la zona:", barriosSel.map((b) => b.nombre).join(" + ").slice(0, 60)); if (!nombre) return;
   await guardarZona({ nombre, tipo: "barrio", anillo: hull.map(([a, b]) => [+a.toFixed(6), +b.toFixed(6)]) });
-  barrioFin();
+  setModo(null);
 };
 function convexHull(p) {
   p = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]);

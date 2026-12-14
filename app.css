@@ -226,3 +226,13 @@ textarea{width:100%;min-height:200px;border:1px solid var(--borde);border-radius
   .chat{inset:var(--top) 0 calc(var(--nav) + env(safe-area-inset-bottom)) 0;width:auto;max-width:none;height:auto;max-height:none;border-radius:0}
   .loading{bottom:calc(var(--nav) + env(safe-area-inset-bottom))}
 }
+
+/* Modo de zona: un único método activo */
+#v-zonas button:disabled{opacity:.45;cursor:not-allowed}
+#v-zonas button.activo{opacity:1;outline:3px solid #f97316;outline-offset:1px}
+#barrioHint{border-left:4px solid #f97316;background:#fff7ed}
+#zonasList.bloq{opacity:.5;pointer-events:none}
+#mapZ.modo-dibujo,#mapZ.modo-dibujo .leaflet-interactive{cursor:crosshair!important}
+#mapZ.modo-barrios,#mapZ.modo-barrios .leaflet-interactive{cursor:pointer!important}
+#mapZ.cargando,#mapZ.cargando .leaflet-interactive{cursor:progress!important}
+#mapZ.modo-dibujo .leaflet-tooltip,#mapZ.modo-barrios .leaflet-tooltip-pane .leaflet-tooltip:not(.leaflet-tooltip-permanent){display:none}
