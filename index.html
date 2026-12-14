@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💧</text></svg>">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css">
-<link rel="stylesheet" href="app.css?v=9">
+<link rel="stylesheet" href="app.css?v=11">
 </head>
 <body>
 <header class="top">
@@ -62,7 +62,7 @@
         <button class="pri" id="btnDibujar">✏️ Dibujar zona</button>
         <button id="btnBarrios">🏘️ Elegir barrios</button>
       </div>
-      <div id="barrioHint" class="hint hidden">Toca el mapa para añadir o quitar barrios. <button class="pri sm" id="btnGuardarBarrios">Guardar selección</button> <button class="sm" id="btnCancelarBarrios">Cancelar</button></div>
+      <div id="barrioHint" class="hint hidden">Toca el mapa para añadir o quitar <b id="nivelZona">barrios</b>. Acerca el zoom para elegir barrios y aléjalo para pueblos enteros. <button class="pri sm" id="btnGuardarBarrios">Guardar selección</button> <button class="sm" id="btnCancelarBarrios">Cancelar</button></div>
       <ul id="zonasList" class="zl"></ul>
     </div>
   </section>
@@ -70,7 +70,9 @@
   <!-- CRM -->
   <section id="v-crm" class="view scroll">
     <div class="crmhead"><h2>Mis oportunidades</h2><span class="muted" id="crmResumen"></span></div>
+    <div class="crmtabs" id="crmTabs"></div>
     <div class="kanban" id="kanban"></div>
+    <p class="muted dragtip">Arrastra las tarjetas entre columnas (en el móvil, mantén pulsado y suéltalas en una pestaña de arriba) o tócalas para ver el detalle.</p>
   </section>
 
   <!-- RUTA -->
@@ -106,11 +108,14 @@
   <form id="chatForm"><input id="chatIn" placeholder="Pregunta sobre tu zona, clientes, precios…" autocomplete="off"><button class="pri">➤</button></form>
 </div>
 
+<div id="sheetBg" class="sheetBg"></div>
+<div id="leadSheet" class="sheet"></div>
 <div id="toast" class="toast"></div>
 <div id="loading" class="loading hidden"><div class="spin"></div><div id="loadingTxt">Cargando…</div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.min.js"></script>
-<script src="app.js?v=9"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

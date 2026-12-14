@@ -190,6 +190,10 @@ function pintarNegocios() {
 }
 $("#list").onclick = (e) => { const li = e.target.closest(".li"); if (!li) return; const n = S.negocios[+li.dataset.i]; map.setView([n.lat, n.lon], 18); abrirFicha(n); };
 $("#listToggle").onclick = () => $("#list").classList.toggle("on");
+$("#stats").onclick = () => { if (S.negocios?.length && matchMedia("(max-width:700px)").matches) $("#list").classList.toggle("on"); };
+$("#map").addEventListener("click", () => { if (matchMedia("(max-width:700px)").matches) $("#list").classList.remove("on"); });
+$("#stats").onclick = () => { if (S.negocios?.length && matchMedia("(max-width:700px)").matches) $("#list").classList.toggle("on"); };
+$("#map").addEventListener("click", () => { if (matchMedia("(max-width:700px)").matches) $("#list").classList.remove("on"); });
 
 // ── Ficha ─────────────────────────────────────────────────────────
 async function abrirFicha(n) {
@@ -328,15 +332,41 @@ function initZonas() {
   mapZ.on("click", async (e) => {
     if (!barrioModo) return;
     try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${e.latlng.lat}&lon=${e.latlng.lng}&format=jsonv2&zoom=14&polygon_geojson=1&polygon_threshold=0.0002&accept-language=es`).then((r) => r.json());
-      const g = r.geojson; if (!g || !/Polygon/.test(g.type)) return toast("Aquí no hay un barrio delimitado; prueba a dibujar la zona.");
-      const ring = g.type === "Polygon" ? g.coordinates[0] : g.coordinates.sort((a, b) => b[0].length - a[0].length)[0][0];
-      const i = barriosSel.findIndex((b) => b.id === r.place_id);
-      if (i >= 0) barriosSel.splice(i, 1); else barriosSel.push({ id: r.place_id, nombre: r.name || r.display_name.split(",")[0], ring });
+      const sel = await areaEn(e.latlng.lat, e.latlng.lng, mapZ.getZoom());
+      if (!sel) return toast("No se pudo delimitar esta zona; prueba a dibujarla.");
+      const i = barriosSel.findIndex((b) => b.id === sel.id);
+      if (i >= 0) barriosSel.splice(i, 1); else barriosSel.push(sel);
       capaSel.clearLayers();
-      barriosSel.forEach((b) => L.polygon(b.ring.map(([lo, la]) => [la, lo]), { color: "#f97316", weight: 2, fillOpacity: 0.25 }).bindTooltip(b.nombre, { permanent: true, direction: "center", className: "" }).addTo(capaSel));
-    } catch { toast("No se pudo consultar el barrio"); }
+      barriosSel.forEach((b) => L.polygon(b.ring.map(([lo, la]) => [la, lo]), { color: "#f97316", weight: 2, fillOpacity: 0.25, dashArray: b.aprox ? "6 4" : null }).bindTooltip(b.nombre, { permanent: true, direction: "center" }).addTo(capaSel));
+    } catch { toast("No se pudo consultar la zona"); }
   });
+  mapZ.on("zoomend", nivelHint);
+}
+// Nivel según el zoom: barrio (≥15), distrito (13-14) o municipio (≤12)
+const nivelDeZoom = (z) => (z >= 15 ? "barrio" : z >= 13 ? "distrito" : "municipio");
+function nivelHint() { const n = nivelDeZoom(mapZ.getZoom()); const e = $("#nivelZona"); if (e) e.textContent = { barrio: "barrios", distrito: "distritos", municipio: "pueblos o ciudades enteras" }[n]; }
+async function nominatim(lat, lon, zoom) {
+  return fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&zoom=${zoom}&polygon_geojson=1&polygon_threshold=0.0002&accept-language=es`).then((r) => r.json());
+}
+function anillo(g) { return g.type === "Polygon" ? g.coordinates[0] : g.coordinates.sort((a, b) => b[0].length - a[0].length)[0][0]; }
+const SUB = ["neighbourhood", "quarter", "suburb", "city_district", "borough", "district"];
+async function areaEn(lat, lon, z) {
+  const nivel = nivelDeZoom(z);
+  if (nivel !== "municipio") {
+    const r = await nominatim(lat, lon, nivel === "barrio" ? 14 : 12);
+    if (r.geojson && /Polygon/.test(r.geojson.type) && SUB.includes(r.addresstype)) return { id: r.place_id, nombre: r.name, ring: anillo(r.geojson) };
+    if (nivel === "barrio") {
+      // OpenStreetMap no tiene el contorno de este barrio: se crea uno aproximado de ~400 m con su nombre real
+      const a = (await nominatim(lat, lon, 17)).address || {};
+      const nombre = a.neighbourhood || a.quarter || a.suburb || a.locality || a.road || "Barrio";
+      const R = 400, ring = [];
+      for (let k = 0; k <= 6; k++) { const t = (Math.PI / 3) * k + Math.PI / 6; ring.push([lon + (R * Math.cos(t)) / (111320 * Math.cos(lat * Math.PI / 180)), lat + (R * Math.sin(t)) / 111320]); }
+      return { id: `aprox-${lat.toFixed(4)},${lon.toFixed(4)}`, nombre: `${nombre} (aprox.)`, ring, aprox: true };
+    }
+  }
+  const m = await nominatim(lat, lon, 10);
+  if (m.geojson && /Polygon/.test(m.geojson.type)) return { id: m.place_id, nombre: m.name, ring: anillo(m.geojson) };
+  return null;
 }
 async function guardarZona(z) {
   const colores = ["#0f6fb3", "#7c3aed", "#db2777", "#059669", "#ea580c"];
@@ -358,7 +388,7 @@ $("#zonasList").onclick = async (e) => {
   if (b.dataset.del && confirm(`¿Borrar la zona «${z.nombre}»?`)) { await api(`/zonas?id=${id}`, null, "DELETE"); S.zonas = S.zonas.filter((x) => x.id !== id); await cargarComercial(); pintarZonas(); }
 };
 $("#btnDibujar").onclick = () => { barrioFin(); mapZ.pm.enableDraw("Polygon", { snappable: true, finishOn: "dblclick" }); toast("Toca el mapa para marcar los vértices. Toca el primer punto para cerrar."); };
-$("#btnBarrios").onclick = () => { barrioModo = true; barriosSel = []; capaSel.clearLayers(); $("#barrioHint").classList.remove("hidden"); };
+$("#btnBarrios").onclick = () => { mapZ.pm.disableDraw(); barrioModo = true; nivelHint(); barriosSel = []; capaSel.clearLayers(); $("#barrioHint").classList.remove("hidden"); };
 function barrioFin() { barrioModo = false; $("#barrioHint").classList.add("hidden"); capaSel?.clearLayers(); }
 $("#btnCancelarBarrios").onclick = barrioFin;
 $("#btnGuardarBarrios").onclick = async () => {
@@ -379,26 +409,107 @@ function convexHull(p) {
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
 
-// ── CRM ───────────────────────────────────────────────────────────
-function pintarCRM() {
-  const total = S.leads.filter((l) => !["perdido"].includes(l.estado)).reduce((a, l) => a + (l.potencialMes || 0), 0);
-  $("#crmResumen").textContent = `${S.leads.length} oportunidades · ${eur(total)}/mes en juego`;
-  $("#kanban").innerHTML = ESTADOS.map(([k, v]) => {
-    const ls = S.leads.filter((l) => l.estado === k);
-    return `<div class="col"><h3>${v}<span class="muted">${ls.length}</span></h3>${ls.map((l) => `<div class="card" data-id="${l.id}"><b>${esc(l.nombre)}</b><span class="muted">${esc(S.init?.sectores[l.sector]?.label || l.sector)}${l.potencialMes ? " · " + eur(l.potencialMes) + "/mes" : ""}</span>${l.proximaAccion ? `<div>📅 ${esc(l.proximaAccion)}</div>` : ""}${l.nota ? `<div class="muted" style="margin-top:4px">${esc(l.nota.slice(0, 90))}</div>` : ""}<select data-mv="${l.id}">${ESTADOS.map(([e, n]) => `<option value="${e}" ${e === k ? "selected" : ""}>${n}</option>`).join("")}</select></div>`).join("")}</div>`;
-  }).join("");
+// ── CRM: tablero con arrastrar y soltar (ratón y dedo) ────────────
+const EST_ICO = { visitar: "📍", visitado: "👋", interesado: "🔥", presupuesto: "📄", ganado: "🏆", perdido: "✖️" };
+const SECT_ICO = { oficina: "🏢", salud: "🩺", deporte: "🏋️", educacion: "🎓", industria: "🏭", atencion: "🛎️", comercio: "🛍️", horeca: "☕", otros: "📌" };
+const esMovil = () => matchMedia("(max-width:700px)").matches;
+let crmCol = "visitar", sortables = [];
+function fechaTxt(f) {
+  if (!f) return "";
+  const d = Math.round((new Date(f) - new Date(new Date().toISOString().slice(0, 10))) / 864e5);
+  const t = d === 0 ? "Hoy" : d === 1 ? "Mañana" : d === -1 ? "Ayer" : d < 0 ? `Hace ${-d} días` : `En ${d} días`;
+  return `<span class="fecha ${d < 0 ? "tarde" : d === 0 ? "hoy" : ""}">📅 ${t}</span>`;
 }
-$("#kanban").onchange = async (e) => {
-  const id = e.target.dataset.mv; if (!id) return;
-  const l = S.leads.find((x) => x.id === id); l.estado = e.target.value;
-  await api("/leads", l).catch((er) => toast(er.message)); pintarCRM();
-};
-$("#kanban").onclick = (e) => {
-  const c = e.target.closest(".card"); if (!c || e.target.tagName === "SELECT") return;
-  const l = S.leads.find((x) => x.id === c.dataset.id); if (!l?.placeId) return toast("Oportunidad de ejemplo sin ficha de Google");
-  vista("radar"); map.setView([l.lat, l.lon], 18);
-  abrirFicha({ id: l.placeId, nombre: l.nombre, tipo: l.tipo, score: { nivel: "verde", total: l.score || 0, partes: [] } });
-};
+function tarjetaLead(l) {
+  return `<div class="lead" data-id="${esc(l.id)}">
+    <div class="lt"><span class="si">${SECT_ICO[l.sector] || "📌"}</span><b>${esc(l.nombre)}</b>${l.score ? `<span class="sb">${l.score}</span>` : ""}</div>
+    <div class="lm">${l.potencialMes ? `<span class="eur">${eur(l.potencialMes)}/mes</span>` : ""}${fechaTxt(l.proximaAccion)}</div>
+    ${l.nota ? `<div class="ln">${esc(l.nota.slice(0, 80))}</div>` : ""}
+  </div>`;
+}
+function pintarCRM() {
+  document.body.classList.remove("arrastrando");
+  const total = S.leads.filter((l) => l.estado !== "perdido").reduce((a, l) => a + (l.potencialMes || 0), 0);
+  $("#crmResumen").textContent = `${S.leads.length} oportunidades · ${eur(total)}/mes en juego`;
+  // Pestañas de estado (en el móvil también son zonas donde soltar una tarjeta)
+  $("#crmTabs").innerHTML = ESTADOS.map(([k, v]) => {
+    const n = S.leads.filter((l) => l.estado === k).length;
+    return `<button class="ct ${k === crmCol ? "on" : ""}" data-col="${k}"><span>${EST_ICO[k]} ${v}</span><b>${n}</b><div class="drop" data-estado="${k}"></div></button>`;
+  }).join("");
+  $("#kanban").innerHTML = ESTADOS.map(([k, v]) => {
+    const ls = S.leads.filter((l) => l.estado === k).sort((a, b) => (a.proximaAccion || "9").localeCompare(b.proximaAccion || "9"));
+    const suma = ls.reduce((a, l) => a + (l.potencialMes || 0), 0);
+    return `<div class="col" id="col-${k}" data-col="${k}"><h3><span>${EST_ICO[k]} ${v}</span><span class="muted">${ls.length}${suma ? " · " + eur(suma) : ""}</span></h3>
+      <div class="cards" data-estado="${k}">${ls.map(tarjetaLead).join("")}</div>
+      ${ls.length ? "" : `<div class="vacio">Arrastra aquí una oportunidad</div>`}</div>`;
+  }).join("");
+  sortables.forEach((s) => s.destroy()); sortables = [];
+  const opts = {
+    group: "crm", animation: 180, delay: 160, delayOnTouchOnly: true, ghostClass: "ghost", chosenClass: "chosen", dragClass: "dragging",
+    forceFallback: true, fallbackOnBody: true, scroll: true, scrollSensitivity: 80, bubbleScroll: true,
+    onStart: () => document.body.classList.add("arrastrando"),
+    onEnd: () => document.body.classList.remove("arrastrando"),
+    onAdd: (ev) => moverLead(ev.item.dataset.id, ev.to.dataset.estado),
+  };
+  document.querySelectorAll("#kanban .cards").forEach((el) => sortables.push(new Sortable(el, opts)));
+  document.querySelectorAll("#crmTabs .drop").forEach((el) => sortables.push(new Sortable(el, { group: { name: "crm", pull: false, put: true }, onAdd: (ev) => { ev.item.remove(); moverLead(ev.item.dataset.id, el.dataset.estado); } })));
+  if (esMovil()) irCol(crmCol, false);
+}
+async function moverLead(id, estado) {
+  const l = S.leads.find((x) => x.id === id); if (!l || !estado || l.estado === estado) return pintarCRM();
+  const antes = l.estado; l.estado = estado;
+  if (navigator.vibrate) navigator.vibrate(15);
+  toast(`${EST_ICO[estado]} ${l.nombre} → ${ESTADOS.find((e) => e[0] === estado)[1]}`);
+  pintarCRM();
+  try { await api("/leads", l); } catch (er) { l.estado = antes; pintarCRM(); toast("No se pudo guardar: " + er.message); }
+}
+function irCol(k, suave = true) {
+  crmCol = k;
+  document.querySelectorAll("#crmTabs .ct").forEach((b) => b.classList.toggle("on", b.dataset.col === k));
+  const c = $(`#col-${k}`); if (c) $("#kanban").scrollTo({ left: c.offsetLeft - 12, behavior: suave ? "smooth" : "auto" });
+  $(`#crmTabs [data-col="${k}"]`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: suave ? "smooth" : "auto" });
+}
+$("#crmTabs").onclick = (e) => { const b = e.target.closest(".ct"); if (b) irCol(b.dataset.col); };
+let scrollT;
+$("#kanban").addEventListener("scroll", () => {
+  if (!esMovil()) return;
+  clearTimeout(scrollT);
+  scrollT = setTimeout(() => {
+    const x = $("#kanban").scrollLeft + 40;
+    const col = [...document.querySelectorAll("#kanban .col")].reduce((a, c) => (c.offsetLeft <= x ? c : a), null);
+    if (col && col.dataset.col !== crmCol) { crmCol = col.dataset.col; document.querySelectorAll("#crmTabs .ct").forEach((b) => b.classList.toggle("on", b.dataset.col === crmCol)); $(`#crmTabs [data-col="${crmCol}"]`)?.scrollIntoView({ inline: "center", block: "nearest" }); }
+  }, 80);
+});
+// Hoja de detalle de una oportunidad
+$("#kanban").onclick = (e) => { const c = e.target.closest(".lead"); if (c) abrirLead(c.dataset.id); };
+function abrirLead(id) {
+  const l = S.leads.find((x) => x.id === id); if (!l) return;
+  const i = ESTADOS.findIndex((e) => e[0] === l.estado);
+  $("#leadSheet").innerHTML = `<div class="handle"></div>
+    <div class="lsh"><span class="si big">${SECT_ICO[l.sector] || "📌"}</span><div><h2>${esc(l.nombre)}</h2><div class="muted">${esc(S.init?.sectores[l.sector]?.label || "")}${l.direccion ? " · " + esc(l.direccion) : ""}</div></div><button class="x sm" id="lsClose">✕</button></div>
+    <div class="estados">${ESTADOS.map(([k, v], j) => `<button data-e="${k}" class="${k === l.estado ? "on" : ""} ${j < i ? "past" : ""}">${EST_ICO[k]}<span>${v}</span></button>`).join("")}</div>
+    <div class="kv"><span>Potencial</span><b>${l.potencialMes ? eur(l.potencialMes) + "/mes" : "—"}</b></div>
+    <div class="kv"><span>Próxima acción</span><input type="date" id="lsFecha" value="${esc(l.proximaAccion || "")}"></div>
+    <textarea id="lsNota" placeholder="Notas de la visita…" style="min-height:90px;margin-top:8px">${esc(l.nota || "")}</textarea>
+    <div class="row2">
+      ${l.telefono ? `<a class="btn" href="tel:${esc(l.telefono)}">📞 Llamar</a>` : ""}
+      ${l.lat ? `<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lon}">🧭 Ir</a>` : ""}
+      ${l.placeId ? `<button id="lsFicha">📄 Ficha</button>` : ""}
+      <button class="pri" id="lsGuardar">💾 Guardar</button>
+    </div>`;
+  $("#leadSheet").classList.add("on"); $("#sheetBg").classList.add("on");
+  $("#leadSheet").querySelectorAll("[data-e]").forEach((b) => (b.onclick = () => { $("#leadSheet").querySelectorAll("[data-e]").forEach((x) => x.classList.toggle("on", x === b)); l._nuevo = b.dataset.e; }));
+  $("#lsClose").onclick = cerrarLead;
+  $("#lsGuardar").onclick = async () => {
+    const est = l._nuevo || l.estado; delete l._nuevo;
+    l.proximaAccion = $("#lsFecha").value; l.nota = $("#lsNota").value;
+    cerrarLead();
+    if (est !== l.estado) await moverLead(l.id, est); else { await api("/leads", l).catch((er) => toast(er.message)); pintarCRM(); toast("Guardado"); }
+  };
+  if ($("#lsFicha")) $("#lsFicha").onclick = () => { cerrarLead(); vista("radar"); map.setView([l.lat, l.lon], 18); abrirFicha({ id: l.placeId, nombre: l.nombre, tipo: l.tipo, score: { nivel: "verde", total: l.score || 0, partes: [] } }); };
+}
+function cerrarLead() { $("#leadSheet").classList.remove("on"); $("#sheetBg").classList.remove("on"); }
+$("#sheetBg").onclick = cerrarLead;
 
 // ── Ruta ──────────────────────────────────────────────────────────
 let capaR;
